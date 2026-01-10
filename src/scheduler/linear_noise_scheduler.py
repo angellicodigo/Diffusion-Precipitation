@@ -15,9 +15,8 @@ class LinearNoiseScheduler:
             1 - self.alpha_cum_prod)
 
     def add_noise(self, x, noise, t):
-        sqrt_alpha_cum_prod = self.sqrt_alpha_cum_prod[t].to(x.device)
-        sqrt_one_minus_alpha_cum_prod = self.sqrt_one_minus_alpha_cum_prod[t].to(
-            x.device)
+        sqrt_alpha_cum_prod = self.sqrt_alpha_cum_prod.to(x.device)[t]
+        sqrt_one_minus_alpha_cum_prod = self.sqrt_one_minus_alpha_cum_prod.to(x.device)[t]
 
         # (B,) → (B,1,1,1) so that when broadcasting becomes (B, C, H, W)
         for _ in range(len(x.shape) - 1):

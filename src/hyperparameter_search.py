@@ -1,8 +1,10 @@
+# W.I.P. Code
+
 import optuna
 import argparse
 from models.vae import VAE
 from torch import optim
-from train import train
+from src.train_diffusion import train
 from src.loss_function.loss_function import VAE_objective
 
 

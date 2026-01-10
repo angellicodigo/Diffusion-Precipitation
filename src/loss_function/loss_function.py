@@ -12,12 +12,22 @@ def cosine_annealing(epoch: int = 0, epochs: int = 0):
         return 1.0
     return 0.5 * (1 - np.cos(np.pi * epoch / (epochs - 1)))
 
-def VAE_objective(images: torch.Tensor, pred: torch.Tensor, mean: torch.Tensor, logvar: torch.Tensor, epoch: int=0, epochs: int=0, kl_annealing: str='linear', beta: float=1.0):
+def vae_objective(x: torch.Tensor, pred: torch.Tensor, mean: torch.Tensor, logvar: torch.Tensor, epoch: int=0, epochs: int=0, kl_annealing: str='linear', beta: float=1.0):
     if kl_annealing == 'linear':
         beta = linear_annealing(epoch, epochs)
     elif kl_annealing =='cosine':
         beta = cosine_annealing(epoch, epochs)
 
-    recon = F.mse_loss(pred, images, reduction='sum') / images.size(0)
-    KL_divergence = 0.5 * torch.sum(mean.pow(2) + logvar.exp() - 1 - logvar, dim=1).mean()
-    return (recon + beta * KL_divergence), recon, KL_divergence
+    recon = F.mse_loss(pred, x, reduction='sum') / x.size(0)
+    kl = -0.5 * torch.sum(1 + logvar - mean.pow(2) - logvar.exp(), dim=1)
+    kl = kl.mean()    
+    # kl_divergence = 0.5 * torch.sum(mean.pow(2) + logvar.exp() - 1 - logvar, dim=1).mean()
+    return (recon + beta * kl), recon, kl
+
+def MeanSquaredError(x, pred):
+    return F.mse_loss(x, pred)
+
+def MeanAbsoluteError(x, pred):
+    return F.l1_loss(x, pred)
+
+
