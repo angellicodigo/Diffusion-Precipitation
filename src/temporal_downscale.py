@@ -19,40 +19,50 @@ vae = VAE(1, 1, latent_dim)
 vae = load_weights(vae, VAE_PATH)
 vae = vae.to(device)
 vae.eval()
+
 ldm = LatentDiffusionModel(latent_dim, latent_dim, vae.encoder, vae.decoder)
 model = load_weights(ldm, LDM_PATH)
 model = model.to(device)
 model.eval()
 
 sequence = []
-lon = ''
-lat = ''
 
 with xr.open_dataset(MSWEP_PATH) as ds_mswep:
-    lon = ds_mswep.lon
-    lat = ds_mswep.lat
+    original_lon = ds_mswep.lon.values
+    original_lat = ds_mswep.lat.values
+
     mswep = torch.from_numpy(ds_mswep.precip.values).float().to(device)
-    print(f"MSWEP shape: {mswep.shape}")
-    mswep = mswep.unsqueeze(1) 
+    mswep = mswep.unsqueeze(1)
     mswep = pad(mswep)
     mswep = mswep.squeeze(1)
-    print(f"MSWEP shape: {mswep.shape}")
-    for i in range(len(mswep) - 1):
-        sequence.append(ds_mswep.precip.values[i])
-        cond = torch.stack([mswep[i], mswep[i + 1]], dim=0).unsqueeze(0)  
-        with torch.no_grad():
-            frames = model.sample(cond, ddim_steps=50).squeeze(0)
-        
-        for j in range(frames.shape[0]):
-            sequence.append(frames[j].cpu().numpy())
-    
-    time = pd.date_range(
-        start=ds_mswep.precip.values[0],
-        end=ds_mswep.precip.values[-1],
-        freq="30min"
-    )
 
-sequence.append(ds_mswep.precip.values[-1])
+    padded_lon = np.concatenate([
+        np.array([original_lon[0] - (original_lon[1] - original_lon[0])]),
+        original_lon,
+        np.array([original_lon[-1] + (original_lon[-1] - original_lon[-2])])
+    ])
+
+    for i in range(len(mswep) - 1):
+        frame_i = mswep[i].cpu().numpy()
+        sequence.append(frame_i)
+
+        cond = torch.stack([mswep[i], mswep[i + 1]], dim=0).unsqueeze(0)
+
+        with torch.no_grad():
+            frames = model.sample(cond, ddim_steps=50)
+            frames = frames.squeeze(0).squeeze(1)
+
+        for j in range(frames.shape[0]):
+            gen_frame = frames[j].cpu().numpy()
+            sequence.append(gen_frame)
+
+    last_frame = mswep[-1].cpu().numpy()
+    sequence.append(last_frame)
+
+    start_time = pd.to_datetime(ds_mswep.time.values[0])
+    end_time = pd.to_datetime(ds_mswep.time.values[-1])
+    time = pd.date_range(start=start_time, end=end_time, freq="30min")
+
 sequence = np.stack(sequence, axis=0)
 
 ds = xr.Dataset(
@@ -61,10 +71,11 @@ ds = xr.Dataset(
     },
     coords={
         "time": time,
-        "lat": lat,
-        "lon": lon,
+        "lat": original_lat,
+        "lon": padded_lon,
     }
 )
-
 ds["precip"].attrs["units"] = "mm"
-ds.to_netcdf(os.path.join(DATA_SAVE_PATH, 'mswep_new.nc'))
+
+output_path = os.path.join(DATA_SAVE_PATH, 'mswep_new.nc')
+ds.to_netcdf(output_path)
